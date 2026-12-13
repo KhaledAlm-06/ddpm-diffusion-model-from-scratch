@@ -10,6 +10,7 @@ A pure-Python Denoising Diffusion Probabilistic Model (DDPM) built from scratch 
 ## Current Progress
 
 - Synthetic 8x8 dataset generator (`cross` and `box` patterns normalized to `[-1, 1]`), ASCII image renderer, and cosine similarity helper.
+- `DDPMScheduler` with linear and cosine beta schedules, closed-form forward diffusion `q_sample`, SNR tracking, and reverse posterior `step_reverse` with `x_0` clipping.
 
 ## How to Run
 
