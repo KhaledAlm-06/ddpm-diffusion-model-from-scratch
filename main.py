@@ -6,6 +6,7 @@ import random
 import sys
 
 from ddpm.dataset import IMG_DIM, ascii_image, cosine_sim, make_synthetic_dataset
+from ddpm.features import box_blur_2d, sinusoidal_embedding
 from ddpm.scheduler import DDPMScheduler
 
 
@@ -61,6 +62,31 @@ def main() -> None:
     print("  Target (x_0)     |   Early (t=0)    |   Late (x_T)")
     for a, b, c in zip(ascii_image(cross_img), ascii_image(x_early), ascii_image(x_late)):
         print(f"  {a} | {b} | {c}")
+
+    t_emb_0 = sinusoidal_embedding(0, dim=8)
+    t_emb_mid = sinusoidal_embedding(scheduler.T // 2, dim=8)
+    t_emb_last = sinusoidal_embedding(scheduler.T - 1, dim=8)
+    assert len(t_emb_0) == 8
+    assert cosine_sim(t_emb_0, t_emb_last) < 0.99
+
+    blur_cross = box_blur_2d(cross_img)
+    blur_late = box_blur_2d(x_late)
+    var_late = sum(v * v for v in x_late) / IMG_DIM
+    var_blur_late = sum(v * v for v in blur_late) / IMG_DIM
+    assert var_blur_late < var_late
+
+    print("\n=== Feature Extraction Diagnostics ===")
+    print(f"Sinusoidal t=0   (dim=8): {[round(v, 3) for v in t_emb_0[:4]]} ...")
+    print(f"Sinusoidal t={scheduler.T // 2:<3} (dim=8): {[round(v, 3) for v in t_emb_mid[:4]]} ...")
+    print(f"Sinusoidal t={scheduler.T - 1:<3} (dim=8): {[round(v, 3) for v in t_emb_last[:4]]} ...")
+    print(f"Timestep cosine similarity (t=0 vs t={scheduler.T - 1}): {cosine_sim(t_emb_0, t_emb_last):.3f}")
+    print(
+        f"3x3 box blur on x_T: energy/pixel {var_late:.3f} -> {var_blur_late:.3f} | "
+        f"cross blur cosine={cosine_sim(cross_img, blur_cross):.3f}"
+    )
+    print("\n  Blurred (x_0)    |   Blurred (x_T)")
+    for a, b in zip(ascii_image(blur_cross), ascii_image(blur_late)):
+        print(f"  {a} | {b}")
 
 
 if __name__ == "__main__":
