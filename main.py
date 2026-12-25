@@ -6,6 +6,7 @@ import random
 import sys
 
 from ddpm.dataset import IMG_DIM, ascii_image, cosine_sim, make_synthetic_dataset
+from ddpm.denoiser import UNetLiteDenoiser
 from ddpm.features import box_blur_2d, sinusoidal_embedding
 from ddpm.scheduler import DDPMScheduler
 
@@ -87,6 +88,25 @@ def main() -> None:
     print("\n  Blurred (x_0)    |   Blurred (x_T)")
     for a, b in zip(ascii_image(blur_cross), ascii_image(blur_late)):
         print(f"  {a} | {b}")
+
+    denoiser = UNetLiteDenoiser(hidden_dim=64, seed=42)
+    probe_pred = denoiser.predict(x_late, scheduler.T - 1)
+    assert len(probe_pred) == IMG_DIM
+
+    warmup_losses = []
+    for _ in range(30):
+        batch = []
+        for _ in range(4):
+            t = rng.randrange(0, scheduler.T)
+            noise = [rng.gauss(0.0, 1.0) for _ in range(IMG_DIM)]
+            batch.append((scheduler.q_sample(cross_img, t, noise), t, noise))
+        warmup_losses.append(denoiser.train_step(batch, lr=0.015))
+
+    early_mse = sum(warmup_losses[:5]) / 5.0
+    late_mse = sum(warmup_losses[-5:]) / 5.0
+    assert late_mse < early_mse, f"Expected warmup denoiser loss to drop: {early_mse:.4f} -> {late_mse:.4f}"
+    print("\n=== UNet-Lite Denoiser Warm-up Check ===")
+    print(f"30-step Adam MSE: {early_mse:.4f} -> {late_mse:.4f} (param updates={denoiser.t_step})")
 
 
 if __name__ == "__main__":
